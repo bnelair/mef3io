@@ -52,6 +52,13 @@
   so max content is field_len - 1. `byteio::write_string` enforces that AND
   backs the cut off to a UTF-8 character boundary — a half-written multi-byte
   char makes the whole session throw `UnicodeDecodeError` on open in Python.
+  READ side: foreign files do carry non-UTF-8 text (MEF 2 -> 3 converted
+  sessions with a 4-byte `0xff..` channel_description in every `.tmet`), so
+  every stored text field crossing into Python goes through the binding's
+  `record_str` (`errors="replace"`): `Reader.info`, `Session.channel_info`,
+  records, inspect. A plain `d[k] = std::string` decodes strictly and made
+  `Reader()` unopenable (2.4.0; test-pinned:
+  `test_non_utf8_description_does_not_block_the_open`).
   The 4-byte record type code ("EDFA"/"Note") is the exception: it fills the
   field with no terminator, so it uses `byteio::write_fixed_code` instead —
   which REQUIRES an exact-width value. Padding/trimming a type code writes a
