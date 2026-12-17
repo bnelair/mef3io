@@ -254,8 +254,9 @@ indexer and cloud-sync or backup clients do that for a moment after a file is
 written. mef3io waits such a refusal out: it tries again, with growing waits,
 for up to 10 seconds. If the file is still held after that, the write fails
 with `IoError` (`cannot replace ...`, saying how long it waited), like any other
-failed write. A program that keeps the file open for longer still makes the
-write fail, only 10 seconds later: close it first.
+failed write. The wait is per file, so a multi-channel write can wait for each
+channel it publishes. A program that keeps the file open for longer still makes
+the write fail, only later: close it first. A read-only file fails at once.
 
 After a failed flush the `Writer` stays failed: with `wait_for_disk=True` every
 later `write()` raises that failure too (never reports data as written when it

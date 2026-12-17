@@ -229,29 +229,42 @@ inline bool fsync_directory(const fsys::path& dir, std::string* why = nullptr) {
 /// CI. Those three codes are tried again with growing waits (10 ms doubling to
 /// 1 s) for `replace_retry_budget` in all; any other error throws at once, as
 /// before. Decided by the CODE: the message text is in the user's language.
-/// The cost: a refusal that does not go away (a read-only target, a program
-/// that keeps the file open) throws after the budget instead of at once.
+/// Access denied on a read-only target or a folder is permanent and not
+/// retried. The cost: a refusal that does not go away (a program that keeps the
+/// file open, an ACL that denies it) throws after the budget instead of at
+/// once; the budget is per file, and the sleep does not look at a cancel.
 inline void replace_file(const fsys::path& tmp, const fsys::path& target) {
 #ifdef _WIN32
+  using std::chrono::milliseconds;
   const std::wstring from = tmp.wstring(), to = target.wstring();
-  std::chrono::milliseconds waited{0}, delay{10};
-  for (;;) {
+  // The budget is measured, not the sum of the sleeps: a refused MoveFileEx on
+  // a slow or network drive takes time too, and a sleep can overshoot.
+  const auto start = std::chrono::steady_clock::now();
+  milliseconds delay{10};
+  for (int attempt = 1;; ++attempt) {
     if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
       return;
     const DWORD err = GetLastError();
-    const bool held = err == ERROR_ACCESS_DENIED || err == ERROR_SHARING_VIOLATION ||
-                      err == ERROR_LOCK_VIOLATION;
+    bool held = err == ERROR_ACCESS_DENIED || err == ERROR_SHARING_VIOLATION ||
+                err == ERROR_LOCK_VIOLATION;
+    if (held && err == ERROR_ACCESS_DENIED) {
+      // Permanent, not a program holding the file: no waiting for those.
+      const DWORD a = GetFileAttributesW(to.c_str());
+      if (a != INVALID_FILE_ATTRIBUTES &&
+          (a & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY)) != 0)
+        held = false;
+    }
+    const auto waited = std::chrono::duration_cast<milliseconds>(
+        std::chrono::steady_clock::now() - start);
     if (!held || waited >= replace_retry_budget) {
       const std::error_code ec(static_cast<int>(err), std::system_category());
       std::string msg = "cannot replace " + detail::path_utf8(target) + ": " + ec.message();
-      if (waited.count() > 0)
+      if (attempt > 1)
         msg += " (still refused after " + std::to_string(waited.count()) + " ms)";
       throw IoError(msg);
     }
-    const auto step = std::min(delay, replace_retry_budget - waited);
-    std::this_thread::sleep_for(step);
-    waited += step;
-    delay = std::min(delay * 2, std::chrono::milliseconds{1000});
+    std::this_thread::sleep_for(std::min(delay, replace_retry_budget - waited));
+    delay = std::min(delay * 2, milliseconds{1000});
   }
 #else
   std::error_code ec;

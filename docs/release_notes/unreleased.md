@@ -17,5 +17,6 @@
 ## Upgrading
 
 Nothing to do. A file held for longer than 10 seconds still makes the write
-fail, now 10 seconds later and with `(still refused after N ms)` at the end of
-the message, which still starts with `cannot replace`.
+fail, now 10 seconds later (per file) and with `(still refused after N ms)` at
+the end of the message, which still starts with `cannot replace`. A read-only
+file still fails at once.
