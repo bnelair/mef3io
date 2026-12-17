@@ -291,6 +291,34 @@
   installs there), and cibuildwheel runs the five oracle-free suites against the
   built wheel on every arch.
 
+- **Windows: `replace_file` waits out a program holding the file.**
+  Every publish by rename (the `.tmet` of every append, recovery, annotation
+  edits) goes through `detail::replace_file`. Windows refuses MoveFileEx over a
+  target ANY handle holds (ERROR_ACCESS_DENIED, whatever the share flags) and
+  of a source held without FILE_SHARE_DELETE (ERROR_SHARING_VIOLATION); virus
+  scanners, the search indexer and cloud-sync/backup clients hold a just-written
+  file for a moment, so appends failed now and then on users' machines ("cannot
+  replace ...: Access is denied.") and never in CI. Those two codes and
+  ERROR_LOCK_VIOLATION are retried, 10 ms doubling to 1 s, for
+  `detail::replace_retry_budget` (10 s; a variable only for the tests; MEASURED
+  with steady_clock from the first attempt, refused calls and sleep overshoot
+  included, not the sum of the requested sleeps: Copilot review of #197); every
+  other error throws at once, and so does access denied on a READ-ONLY target or
+  a FOLDER (GetFileAttributesW: permanent, nobody lets go). BY CODE, never by
+  message text: the text is in the user's language. The message after the budget keeps its `cannot replace `
+  prefix (callers match it) and adds `(still refused after N ms)`. Cost: a
+  refusal that lasts (a program that keeps the file open, an ACL denial)
+  fails after 10 s, not at once. The budget is PER FILE: `write_many` publishes
+  channel after channel, so N held `.tmet`s can wait N x 10 s before the
+  PartialWriteError. The sleep does not look at a cancel (control.hpp): a
+  cancelled `remove_annotations` / recovery may finish its publish wait first.
+  POSIX unchanged (rename over an open file works). `rename_no_replace` (folder
+  renames, `remove_annotations` staging) is NOT retried: not seen failing.
+  Tests: core/tests/test_durability.cpp (held target, held source, budget
+  exhausted with both files kept, no wait on a read-only target, Windows; no
+  wait on a missing folder, every platform), tests/test_p55_windows_replace_retry.py (an append through the
+  Writer).
+
 - **NEVER `finalize_crcs` a `.tmet`, and never `s2.serialize` one you did not
   build.** Both are write-side traps that mirror read-side gotchas in format-gotchas.md, and
   the append fell into both for a long time (fixed 2026-09-21). (a) `.tmet` is

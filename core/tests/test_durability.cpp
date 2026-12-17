@@ -475,3 +475,164 @@ TEST_CASE("flush_each_concurrently overlaps the waits", "[durability]") {
   INFO(ms);
   REQUIRE(ms < 400);  // sequential would be >= 800
 }
+
+// ---------------------------------------------------------------------------
+// replace_file and another program that holds the file for a moment.
+//
+// A virus scanner, the search indexer or a cloud-sync client opens a file that
+// was just written; while it does, Windows refuses a rename over it
+// (ERROR_ACCESS_DENIED) or of it (ERROR_SHARING_VIOLATION). An append replaces
+// the channel's `.tmet` every time, so this failed now and then on users'
+// machines and never in CI. replace_file now waits such a refusal out.
+
+namespace {
+
+/// Sets `replace_retry_budget` for one test and puts the default back, even
+/// when a REQUIRE throws.
+struct RetryBudget {
+  std::chrono::milliseconds old;
+  explicit RetryBudget(std::chrono::milliseconds b) : old(detail::replace_retry_budget) {
+    detail::replace_retry_budget = b;
+  }
+  ~RetryBudget() { detail::replace_retry_budget = old; }
+  RetryBudget(const RetryBudget&) = delete;
+  RetryBudget& operator=(const RetryBudget&) = delete;
+};
+
+std::string read_file(const fs::path& p) {
+  std::ifstream f(p, std::ios::binary);  // closed on return: Windows cannot remove an open file
+  return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+}  // namespace
+
+TEST_CASE("replace_file does not wait on an error a wait cannot fix", "[durability]") {
+  // Every platform: only the refusals of a held file are tried again. A
+  // missing folder fails at once, however long the budget.
+  const RetryBudget budget(std::chrono::milliseconds{5000});
+  const Scratch dir("nowait");
+  const auto tmp = dir / "live.bin.tmp";
+  write_file(tmp, "new");
+  const auto t0 = std::chrono::steady_clock::now();
+  REQUIRE_THROWS_AS(detail::replace_file(tmp, dir.dir / "missing" / "live.bin"), IoError);
+  REQUIRE(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds{1000});
+  REQUIRE(read_file(tmp) == "new");
+}
+
+#ifdef _WIN32
+namespace {
+
+/// `p` held open the way such a program holds it: reading, sharing read and
+/// write but not delete, so a rename over the file or of it is refused. Closed
+/// by `let_go()` or at the latest by the destructor, so a failing REQUIRE
+/// leaves no handle that would keep Scratch from removing the file.
+struct Hold {
+  HANDLE h;
+  explicit Hold(const fs::path& p)
+      : h(CreateFileW(p.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)) {
+    REQUIRE(h != INVALID_HANDLE_VALUE);
+  }
+  ~Hold() { let_go(); }
+  void let_go() {
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    h = INVALID_HANDLE_VALUE;
+  }
+  Hold(const Hold&) = delete;
+  Hold& operator=(const Hold&) = delete;
+};
+
+}  // namespace
+
+TEST_CASE("replace_file waits out a program that holds the target for a moment",
+          "[durability][windows]") {
+  const Scratch dir("held_target");
+  const auto target = dir / "live.bin";
+  const auto tmp = dir / "live.bin.tmp";
+  write_file(target, "old");
+  write_file(tmp, "new");
+
+  Hold held(target);
+  const auto t0 = std::chrono::steady_clock::now();
+  std::jthread let_go([&held] {  // joined before `held` is destroyed (declared after it)
+    std::this_thread::sleep_for(std::chrono::milliseconds{300});
+    held.let_go();
+  });
+  REQUIRE_NOTHROW(detail::replace_file(tmp, target));
+  // It was refused first (the hold is real) and published once let go.
+  REQUIRE(std::chrono::steady_clock::now() - t0 >= std::chrono::milliseconds{250});
+  REQUIRE_FALSE(fs::exists(tmp));
+  REQUIRE(read_file(target) == "new");
+}
+
+TEST_CASE("replace_file waits out a program that holds the new file for a moment",
+          "[durability][windows]") {
+  // A scanner opens the file that was JUST written: the source of the rename.
+  const Scratch dir("held_source");
+  const auto target = dir / "live.bin";
+  const auto tmp = dir / "live.bin.tmp";
+  write_file(target, "old");
+  write_file(tmp, "new");
+
+  Hold held(tmp);
+  std::jthread let_go([&held] {
+    std::this_thread::sleep_for(std::chrono::milliseconds{300});
+    held.let_go();
+  });
+  REQUIRE_NOTHROW(detail::replace_file(tmp, target));
+  REQUIRE_FALSE(fs::exists(tmp));
+  REQUIRE(read_file(target) == "new");
+}
+
+TEST_CASE("replace_file gives up after its budget and keeps both files",
+          "[durability][windows]") {
+  const RetryBudget budget(std::chrono::milliseconds{200});
+  const Scratch dir("held_for_good");
+  const auto target = dir / "live.bin";
+  const auto tmp = dir / "live.bin.tmp";
+  write_file(target, "old");
+  write_file(tmp, "new");
+
+  Hold held(target);
+  const auto t0 = std::chrono::steady_clock::now();
+  std::string what;
+  try {
+    detail::replace_file(tmp, target);
+  } catch (const IoError& e) {
+    what = e.what();
+  }
+  const auto took = std::chrono::steady_clock::now() - t0;
+  held.let_go();  // so the reads below see the files as they are
+
+  REQUIRE(what.find("cannot replace") != std::string::npos);
+  REQUIRE(what.find("(still refused after ") != std::string::npos);  // measured: >= 200 ms
+  REQUIRE(took >= std::chrono::milliseconds{200});
+  REQUIRE(took < std::chrono::milliseconds{5000});
+  REQUIRE(read_file(target) == "old");  // nothing was replaced ...
+  REQUIRE(read_file(tmp) == "new");     // ... and nothing was lost
+}
+
+TEST_CASE("replace_file does not wait on a read-only target", "[durability][windows]") {
+  // Access denied, but permanent: no program will let go of it.
+  const RetryBudget budget(std::chrono::milliseconds{5000});
+  const Scratch dir("readonly");
+  const auto target = dir / "live.bin";
+  const auto tmp = dir / "live.bin.tmp";
+  write_file(target, "old");
+  write_file(tmp, "new");
+  fs::permissions(target, fs::perms::owner_write | fs::perms::group_write |
+                              fs::perms::others_write, fs::perm_options::remove);
+  const auto t0 = std::chrono::steady_clock::now();
+  bool threw = false;
+  try {
+    detail::replace_file(tmp, target);
+  } catch (const IoError&) {
+    threw = true;
+  }
+  const auto took = std::chrono::steady_clock::now() - t0;
+  fs::permissions(target, fs::perms::owner_write, fs::perm_options::add);  // Scratch can remove it
+  REQUIRE(threw);
+  REQUIRE(took < std::chrono::milliseconds{1000});
+  REQUIRE(read_file(target) == "old");
+}
+#endif
