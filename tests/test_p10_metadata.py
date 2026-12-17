@@ -276,3 +276,37 @@ def test_edfa_stores_both_text_and_duration(tmp_path):
         w.write_annotations([{"type": "EDFA", "time": START, "text": "hi", "duration": 5000}])
     rec = mef3io.Reader(path).records()[0]
     assert rec["text"] == "hi" and rec["duration"] == 5000
+
+
+def test_non_utf8_description_does_not_block_the_open(tmp_path):
+    """A foreign writer (seen in MEF 2 -> 3 converted sessions) left 4 bytes
+    starting 0xff in section 2's channel_description. Reader.info() decoded it
+    strictly, so Reader() raised UnicodeDecodeError and no channel of the
+    session could be read. Descriptive text now decodes with errors="replace",
+    as records and inspect() already did; the samples are untouched."""
+    import struct
+
+    from mef3io import _mef3io as m
+
+    path = tmp_path / "s.mefd"
+    with mef3io.Writer(str(path), overwrite=True) as w:
+        for ch in ("bad", "good"):
+            w.write(ch, np.sin(np.arange(2000) / 20), START, FS, precision=3)
+    expected = mef3io.Reader(str(path)).read("bad")
+
+    uh, file_bytes, s2 = 1024, 16384, 1024 + 1536  # channel_description: s2 + 0
+    for tmet in (path / "bad.timd").rglob("*.tmet"):
+        raw = bytearray(tmet.read_bytes())
+        raw[s2:s2 + 2048] = b"\xff\xfe\x01 " + bytes(2044)
+        struct.pack_into("<I", raw, 4, m.crc32(bytes(raw[uh:file_bytes])))
+        struct.pack_into("<I", raw, 0, m.crc32(bytes(raw[4:uh])))
+        tmet.write_bytes(bytes(raw))
+
+    for strict in (True, False):
+        r = mef3io.Reader(str(path), strict=strict)
+        desc = r.info("bad")["channel_description"]
+        assert desc.startswith("�") and len(desc) == 4
+        assert r.info("good")["channel_description"] == "good"  # the writer default
+        np.testing.assert_array_equal(r.read("bad"), expected)
+        assert r.metadata is not None
+    assert m.Session(str(path), "").channel_info("bad")["channel_description"] == desc

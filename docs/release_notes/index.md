@@ -5,6 +5,7 @@ Newest first.
 
 | Version | Released | Main changes |
 |---|---|---|
+| [Unreleased](unreleased.md) | — | a session with non-UTF-8 metadata text (e.g. converted from MEF 2) opens again: `Reader.info()` decodes stored text with `errors="replace"` |
 | [2.4.0](2.4.0.md) | 2026-11-18 | `remove_annotations` (take a stored annotation back, crash-safely; `write_annotations` still only appends), readers raise `edit-interrupted` during an interrupted edit, validator check `records.interrupted-edit`; opt-in `Reader(open_files=)` keeps data files open between calls (`release_files()`); `time_range` reads less: about 59% fewer file requests |
 | [2.3.0](2.3.0.md) | 2026-11-07 | windowed merge no longer drops a source's window when a segment header time is stale (#184; affected `merge_sessions(time_ranges=)` of 2.2.0), much cheaper checks of a short window on network drives, merge warns on mixed units (`MixedUnitsWarning`, validator `units.mixed`), `MixedFactorsWarning` for channels `mef_tools` reads as zeros |
 | [2.2.0](2.2.0.md) | 2026-11-04 | one-call merge pipeline (per-source time ranges, anonymize, `n_threads`), `records="drop"` for copies, far fewer file opens on network drives, Windows non-Latin paths, merge fix in Linux wheels |

@@ -155,8 +155,9 @@ nb::object provenance_dict(const mef3io::fmt::provenance::Provenance& p) {
 }  // namespace
 
 namespace {
-// Record text comes from foreign writers and is not guaranteed UTF-8; one
-// bad byte must not make the whole records() call raise, so decode leniently.
+// Record and metadata text comes from foreign writers (e.g. MEF 2 -> 3
+// converters) and is not guaranteed UTF-8; one bad byte must not make the
+// whole records() call, or a Reader open via info(), raise: decode leniently.
 nb::object record_str(const std::string& s) {
   return nb::steal(PyUnicode_DecodeUTF8(s.data(), static_cast<Py_ssize_t>(s.size()), "replace"));
 }
@@ -1909,15 +1910,15 @@ NB_MODULE(_mef3io, m) {
              d["name"] = ci.name;
              d["sampling_frequency"] = ci.sampling_frequency;
              d["units_conversion_factor"] = opt_obj(ci.units_conversion_factor);
-             d["units_description"] = ci.units_description;
+             d["units_description"] = record_str(ci.units_description);
              d["start_time"] = ci.start_time;
              d["end_time"] = ci.end_time;
              d["number_of_samples"] = ci.number_of_samples;
              d["recording_time_offset"] = ci.recording_time_offset;
              d["n_segments"] = ci.n_segments;
-             d["session_description"] = ci.session_description;
-             d["channel_description"] = ci.channel_description;
-             d["reference_description"] = ci.reference_description;
+             d["session_description"] = record_str(ci.session_description);
+             d["channel_description"] = record_str(ci.channel_description);
+             d["reference_description"] = record_str(ci.reference_description);
              d["acquisition_channel_number"] = ci.acquisition_channel_number;
              d["low_frequency_filter"] = ci.low_frequency_filter;
              d["high_frequency_filter"] = ci.high_frequency_filter;
@@ -1926,10 +1927,10 @@ NB_MODULE(_mef3io, m) {
              d["section3_available"] = ci.section3_available;
              if (ci.section3_available) {
                d["gmt_offset"] = ci.gmt_offset;
-               d["subject_name_1"] = ci.subject_name_1;
-               d["subject_name_2"] = ci.subject_name_2;
-               d["subject_id"] = ci.subject_id;
-               d["recording_location"] = ci.recording_location;
+               d["subject_name_1"] = record_str(ci.subject_name_1);
+               d["subject_name_2"] = record_str(ci.subject_name_2);
+               d["subject_id"] = record_str(ci.subject_id);
+               d["recording_location"] = record_str(ci.recording_location);
              } else {
                d["gmt_offset"] = nb::none();
                d["subject_name_1"] = nb::none();
@@ -2323,15 +2324,15 @@ NB_MODULE(_mef3io, m) {
              d["name"] = ci.name;
              d["sampling_frequency"] = ci.sampling_frequency;
              d["units_conversion_factor"] = opt_obj(ci.units_conversion_factor);
-             d["units_description"] = ci.units_description;
+             d["units_description"] = record_str(ci.units_description);
              d["start_time"] = ci.start_time;
              d["end_time"] = ci.end_time;
              d["number_of_samples"] = ci.number_of_samples;
              d["recording_time_offset"] = ci.recording_time_offset;
              d["n_segments"] = ci.n_segments;
-             d["session_description"] = ci.session_description;
-             d["channel_description"] = ci.channel_description;
-             d["reference_description"] = ci.reference_description;
+             d["session_description"] = record_str(ci.session_description);
+             d["channel_description"] = record_str(ci.channel_description);
+             d["reference_description"] = record_str(ci.reference_description);
              d["acquisition_channel_number"] = ci.acquisition_channel_number;
              d["low_frequency_filter"] = ci.low_frequency_filter;
              d["high_frequency_filter"] = ci.high_frequency_filter;
@@ -2340,10 +2341,10 @@ NB_MODULE(_mef3io, m) {
              d["section3_available"] = ci.section3_available;
              if (ci.section3_available) {
                d["gmt_offset"] = ci.gmt_offset;
-               d["subject_name_1"] = ci.subject_name_1;
-               d["subject_name_2"] = ci.subject_name_2;
-               d["subject_id"] = ci.subject_id;
-               d["recording_location"] = ci.recording_location;
+               d["subject_name_1"] = record_str(ci.subject_name_1);
+               d["subject_name_2"] = record_str(ci.subject_name_2);
+               d["subject_id"] = record_str(ci.subject_id);
+               d["recording_location"] = record_str(ci.recording_location);
              } else {
                d["gmt_offset"] = nb::none();
                d["subject_name_1"] = nb::none();
