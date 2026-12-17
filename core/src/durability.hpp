@@ -13,6 +13,7 @@
 #include <cctype>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <thread>
 #include <filesystem>
@@ -55,6 +56,11 @@ inline void (*flush_batch_observer)(const std::vector<fsys::path>& files) = null
 /// TEST HOOK: called with the target of every `.tmet` a multi-channel write
 /// is about to rename into place; may throw to simulate a failing rename.
 inline void (*publish_observer)(const fsys::path& target) = nullptr;
+
+/// How long `replace_file` keeps trying a rename that Windows refuses because
+/// another program has the source or the target open (see replace_file). A
+/// variable only so the tests can shorten it; nothing else sets it.
+inline std::chrono::milliseconds replace_retry_budget{10000};
 
 /// Flush a file's contents all the way to stable storage.
 ///
@@ -213,13 +219,40 @@ inline bool fsync_directory(const fsys::path& dir, std::string* why = nullptr) {
 /// `std::filesystem::rename` is specified to overwrite, but the guarantee is
 /// thin on Windows and the codebase has always used MoveFileEx there. Recovery
 /// and the writer both publish files by rename, so they share this.
+///
+/// WINDOWS: the rename is refused (ERROR_ACCESS_DENIED) while ANY handle is
+/// open on the target, whatever its share flags, and (ERROR_SHARING_VIOLATION)
+/// while one is open on the source without FILE_SHARE_DELETE. Virus scanners,
+/// the search indexer and cloud-sync or backup clients open a file that was
+/// just written for a moment, so an append, which replaces the channel's
+/// `.tmet` every time, failed now and then on a user's machine and never in
+/// CI. Those three codes are tried again with growing waits (10 ms doubling to
+/// 1 s) for `replace_retry_budget` in all; any other error throws at once, as
+/// before. Decided by the CODE: the message text is in the user's language.
+/// The cost: a refusal that does not go away (a read-only target, a program
+/// that keeps the file open) throws after the budget instead of at once.
 inline void replace_file(const fsys::path& tmp, const fsys::path& target) {
 #ifdef _WIN32
-  if (MoveFileExW(tmp.wstring().c_str(), target.wstring().c_str(),
-                  MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    return;
-  const std::error_code ec(static_cast<int>(GetLastError()), std::system_category());
-  throw IoError("cannot replace " + detail::path_utf8(target) + ": " + ec.message());
+  const std::wstring from = tmp.wstring(), to = target.wstring();
+  std::chrono::milliseconds waited{0}, delay{10};
+  for (;;) {
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+      return;
+    const DWORD err = GetLastError();
+    const bool held = err == ERROR_ACCESS_DENIED || err == ERROR_SHARING_VIOLATION ||
+                      err == ERROR_LOCK_VIOLATION;
+    if (!held || waited >= replace_retry_budget) {
+      const std::error_code ec(static_cast<int>(err), std::system_category());
+      std::string msg = "cannot replace " + detail::path_utf8(target) + ": " + ec.message();
+      if (waited.count() > 0)
+        msg += " (still refused after " + std::to_string(waited.count()) + " ms)";
+      throw IoError(msg);
+    }
+    const auto step = std::min(delay, replace_retry_budget - waited);
+    std::this_thread::sleep_for(step);
+    waited += step;
+    delay = std::min(delay * 2, std::chrono::milliseconds{1000});
+  }
 #else
   std::error_code ec;
   fsys::rename(tmp, target, ec);

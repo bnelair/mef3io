@@ -247,6 +247,16 @@ What covers the **new folders** (`.mefd`, `.timd`, `.segd`) on each system:
   folder entries are therefore as durable as NTFS makes them, not more — this
   is the one platform difference that cannot be removed.
 
+**Windows: another program holding a file.** Every append replaces the
+channel's `.tmet` by renaming a new one over it, and Windows refuses that
+rename while another program has either file open. Virus scanners, the search
+indexer and cloud-sync or backup clients do that for a moment after a file is
+written. mef3io waits such a refusal out: it tries again, with growing waits,
+for up to 10 seconds. If the file is still held after that, the write fails
+with `IoError` (`cannot replace ...`, saying how long it waited), like any other
+failed write. A program that keeps the file open for longer still makes the
+write fail, only 10 seconds later: close it first.
+
 After a failed flush the `Writer` stays failed: with `wait_for_disk=True` every
 later `write()` raises that failure too (never reports data as written when it
 may not be), and `flush()`/`close()` rethrow it.

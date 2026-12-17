@@ -291,6 +291,28 @@
   installs there), and cibuildwheel runs the five oracle-free suites against the
   built wheel on every arch.
 
+- **Windows: `replace_file` waits out a program holding the file (2.4.2).**
+  Every publish by rename (the `.tmet` of every append, recovery, annotation
+  edits) goes through `detail::replace_file`. Windows refuses MoveFileEx over a
+  target ANY handle holds (ERROR_ACCESS_DENIED, whatever the share flags) and
+  of a source held without FILE_SHARE_DELETE (ERROR_SHARING_VIOLATION); virus
+  scanners, the search indexer and cloud-sync/backup clients hold a just-written
+  file for a moment, so appends failed now and then on users' machines ("cannot
+  replace ...: Access is denied.") and never in CI. Those two codes and
+  ERROR_LOCK_VIOLATION are retried, 10 ms doubling to 1 s, for
+  `detail::replace_retry_budget` (10 s; a variable only for the tests); every
+  other error throws at once. BY CODE, never by message text: the text is in the
+  user's language. The message after the budget keeps its `cannot replace `
+  prefix (callers match it) and adds `(still refused after N ms)`. Cost: a
+  refusal that lasts (read-only target, a program that keeps the file open)
+  fails after 10 s, not at once.
+  POSIX unchanged (rename over an open file works). `rename_no_replace` (folder
+  renames, `remove_annotations` staging) is NOT retried: not seen failing.
+  Tests: core/tests/test_durability.cpp (held target, held source, budget
+  exhausted with both files kept, Windows; no wait on a missing folder, every
+  platform), tests/test_p55_windows_replace_retry.py (an append through the
+  Writer).
+
 - **NEVER `finalize_crcs` a `.tmet`, and never `s2.serialize` one you did not
   build.** Both are write-side traps that mirror read-side gotchas in format-gotchas.md, and
   the append fell into both for a long time (fixed 2026-09-21). (a) `.tmet` is
