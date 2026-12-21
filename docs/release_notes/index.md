@@ -5,7 +5,7 @@ Newest first.
 
 | Version | Released | Main changes |
 |---|---|---|
-| [Unreleased](unreleased.md) | — | Windows: a write waits up to 10 s for another program (virus scanner, indexer, sync client) that holds the file it replaces, instead of failing with "Access is denied" |
+| [2.4.2](2.4.2.md) | 2026-12-18 | Windows: a write waits up to 10 s for another program (virus scanner, indexer, sync client) that holds the file it replaces, instead of failing with "Access is denied" |
 | [2.4.1](2.4.1.md) | 2026-12-17 | a session with non-UTF-8 metadata text (e.g. converted from MEF 2) opens again: `Reader.info()` decodes stored text with `errors="replace"` |
 | [2.4.0](2.4.0.md) | 2026-11-18 | `remove_annotations` (take a stored annotation back, crash-safely; `write_annotations` still only appends), readers raise `edit-interrupted` during an interrupted edit, validator check `records.interrupted-edit`; opt-in `Reader(open_files=)` keeps data files open between calls (`release_files()`); `time_range` reads less: about 59% fewer file requests |
 | [2.3.0](2.3.0.md) | 2026-11-07 | windowed merge no longer drops a source's window when a segment header time is stale (#184; affected `merge_sessions(time_ranges=)` of 2.2.0), much cheaper checks of a short window on network drives, merge warns on mixed units (`MixedUnitsWarning`, validator `units.mixed`), `MixedFactorsWarning` for channels `mef_tools` reads as zeros |
