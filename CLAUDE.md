@@ -94,7 +94,7 @@ into the matching topic note, plus one index line here only for a new topic.
   metadata). Release flow: manually run the `bump-version` workflow
   (patch/minor/major or explicit) → commits VERSION, tags vX.Y.Z, dispatches
   `release.yml` → cibuildwheel on linux x86_64+aarch64, windows AMD64+ARM64
-  (cp311+ on ARM), macOS arm64+x86_64, + sdist → twine upload using the
+  (cp311+ on ARM), macOS arm64 only (no Intel), + sdist → twine upload using the
   `PYPI_Token_General` secret. `ci.yml` = tests on push/PR (main, dev).
   Published on PyPI as `mef3io`; mef_tools is archived and mef3io replaces it
   (`from mef3io import MefReader, MefWriter`). Before every release, a full

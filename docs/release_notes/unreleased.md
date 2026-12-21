@@ -2,21 +2,16 @@
 
 *Draft; not released yet.*
 
-## Fixes
+## Distribution
 
-- **Windows: a write no longer fails when another program holds a file for a
-  moment.** Every append replaces the channel's `.tmet` by renaming a new one
-  over it, and Windows refuses that rename while another program has either
-  file open. Virus scanners, the search indexer and cloud-sync or backup
-  clients do that briefly after a file is written, so an append failed now and
-  then with `IoError: cannot replace ...: Access is denied.` The rename is now
-  tried again, with growing waits, for up to 10 seconds; recovery and
-  annotation edits, which publish files the same way, get the same retry. Any
-  other error still fails at once. Only Windows changes.
+- **No more Intel Mac wheels.** Wheels for macOS are built for Apple silicon
+  (arm64) only. On an Intel Mac, `pip install mef3io` builds from the sdist,
+  which needs a C++20 compiler (Xcode); 2.4.2 is the last release with Intel
+  Mac wheels. Linux and Windows wheels are unchanged. The MATLAB MEX already
+  shipped for Apple silicon only.
 
 ## Upgrading
 
-Nothing to do. A file held for longer than 10 seconds still makes the write
-fail, now 10 seconds later (per file) and with `(still refused after N ms)` at
-the end of the message, which still starts with `cannot replace`. A read-only
-file still fails at once.
+Nothing to do on Linux, Windows or Apple silicon. On an Intel Mac, either
+install Xcode's command-line tools so pip can build from the sdist, or pin
+`mef3io==2.4.2`.

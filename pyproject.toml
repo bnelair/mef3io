@@ -85,8 +85,8 @@ filterwarnings = ["ignore:.*leaves size declarations unset.*"]
 [tool.cibuildwheel]
 # CPython 3.10+ on the three desktop platforms; skip musl/32-bit for now.
 # Architectures come from the runner (native builds — the release workflow
-# runs one job per os/arch: linux x86_64 + aarch64, windows AMD64 + ARM64),
-# except macOS where one arm64 runner builds both architectures.
+# runs one job per os/arch: linux x86_64 + aarch64, windows AMD64 + ARM64,
+# macOS arm64). No Intel macOS wheels: Intel Macs build from the sdist.
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
 # cp314t (free-threaded) excluded until the extension is audited for it.
 skip = "*-musllinux* *_i686 *-win32 cp314t-*"
@@ -107,13 +107,8 @@ test-requires = ["pytest", "numpy"]
 test-command = "python -m pytest {project}/tests/test_p1_headers.py {project}/tests/test_p9_robustness.py {project}/tests/test_p11_tar.py {project}/tests/test_p17_large_files.py {project}/tests/test_p18_recovery.py {project}/tests/test_p24_red_block_encryption.py {project}/tests/test_p24_cancel_progress.py {project}/tests/test_p52_merge_trimmed_part_notes.py {project}/tests/test_p50_copy_drop_records.py {project}/tests/test_p51_merge_one_pass.py -q"
 
 [tool.cibuildwheel.macos]
-archs = ["arm64", "x86_64"]
-# nanobind needs >=10.13 and the core's std::filesystem >=10.15; the default
-# x86_64 target (10.9) fails the build.
-environment = { MACOSX_DEPLOYMENT_TARGET = "10.15" }
-
-# arm64 macOS starts at 11.0 — state it explicitly rather than relying on the
-# toolchain to bump it (wheels tag as macosx_11_0_arm64 either way).
-[[tool.cibuildwheel.overrides]]
-select = "*-macosx_arm64"
+# Apple silicon only. arm64 macOS starts at 11.0 — state it explicitly rather
+# than relying on the toolchain to bump it (wheels tag as macosx_11_0_arm64
+# either way).
+archs = ["arm64"]
 environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
