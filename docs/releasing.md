@@ -67,7 +67,7 @@ explicit `X.Y.Z`. It commits the bumped `VERSION` as `Release vX.Y.Z`, tags,
 and dispatches the **release** workflow, which:
 
 1. builds wheels natively per platform/arch — Linux x86_64 + aarch64,
-   Windows AMD64 + ARM64 (CPython 3.11+ on ARM), macOS arm64 + x86_64 — plus
+   Windows AMD64 + ARM64 (CPython 3.11+ on ARM), macOS arm64 (no Intel) — plus
    the sdist, via cibuildwheel;
 2. compiles and **tests** the MATLAB MEX with the latest MATLAB release on
    Linux, Windows, and macOS runners;

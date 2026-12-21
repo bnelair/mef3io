@@ -10,8 +10,10 @@ PyPI wheel metadata, `mef3io::version()` in C++, and the MATLAB MEX build.
 ## Python
 
 Prebuilt wheels (no compiler needed) for Linux (x86_64, aarch64), macOS
-(arm64, x86_64), and Windows (AMD64, ARM64), Python 3.10+ (3.11+ on Windows
-ARM64; no musllinux/Alpine wheels, which build from the sdist):
+(Apple silicon, arm64), and Windows (AMD64, ARM64), Python 3.10+ (3.11+ on
+Windows ARM64). There are no musllinux/Alpine or Intel Mac wheels: pip builds
+those from the sdist, which needs a C++20 compiler (Xcode on a Mac); the last
+release with Intel Mac wheels is 2.4.2.
 
 ```bash
 pip install mef3io                 # runtime (numpy only)
