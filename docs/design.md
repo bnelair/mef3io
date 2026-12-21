@@ -358,7 +358,7 @@ storage; lazy open + mmap indices already fix the pathological local case).
 - C++17, CMake ≥ 3.26. Dependencies: none beyond vendored tiny-AES-c and the
   test framework (Catch2, fetched for tests only).
 - Python: nanobind + scikit-build-core; `cibuildwheel` wheels for
-  manylinux (x86_64/aarch64), macOS (arm64/x86_64), Windows (x86_64),
+  manylinux (x86_64/aarch64), macOS (arm64), Windows (x86_64),
   CPython 3.10+.
 - `mef3io` installs with the compiled backend; if the extension is missing
   (exotic platform), package still imports with `backend="pure"`.
