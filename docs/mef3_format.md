@@ -368,7 +368,12 @@ Each block starts with a 304-byte header:
 | 48 | ui1[256] | symbol statistics table for the range coder |
 
 The compressed payload follows at offset 304; blocks are padded with `0x7e`
-to an 8-byte boundary. A set discontinuity flag means "this block does not
+to an 8-byte boundary. The payload ends with `0x00`. A decoder reads up to 15
+bits past it, and these must be zeros, not the padding: otherwise the last
+samples of a rare block decode wrongly under a valid CRC. In those blocks
+mef3io writes two more `0x00` bytes, for decoders that do read the padding.
+
+A set discontinuity flag means "this block does not
 continue seamlessly from the previous one" — that is how gaps (NaN runs in
 the original signal) are represented; nothing is stored for the gap itself.
 RED blocks are written **unencrypted** even in encrypted sessions (meflib

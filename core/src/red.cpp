@@ -42,6 +42,17 @@ void decrypt_statistics(std::span<ui1, STATISTICS_BYTES> statistics, std::span<c
   std::copy(dec.begin(), dec.end(), first.begin());
 }
 
+namespace {
+constexpr ui1 PAD_BYTE_VALUE = 0x7e;
+
+// The end of the block without its alignment padding. A payload ends with 0x00.
+const ui1* payload_end(const ui1* begin, const ui1* end) {
+  const ui1* p = end;
+  while (p > begin && p[-1] == PAD_BYTE_VALUE) --p;
+  return (p > begin && p[-1] == 0) ? p : end;
+}
+}  // namespace
+
 DecodedBlock decode_block(std::span<const ui1> block, const crypto::AccessKeys& keys,
                           bool validate_crc) {
   using fmt::RED_BLOCK_HEADER_BYTES;
@@ -102,7 +113,9 @@ DecodedBlock decode_block(std::span<const ui1> block, const crypto::AccessKeys& 
 
   const ui1* base = block.data();
   const ui1* ib = base + RED_BLOCK_HEADER_BYTES;
-  const ui1* ib_end = base + bh.block_bytes;
+  // The coder looks past the payload for its last symbols and must find zeros
+  // there: padding read as data can change the last symbol.
+  const ui1* ib_end = payload_end(ib, base + bh.block_bytes);
 
   ui4 in_byte = (ib < ib_end) ? *ib++ : 0;
   ui4 low_bound = in_byte >> (8 - EXTRA_BITS);
@@ -183,7 +196,7 @@ constexpr ui4 TOP_VALUE = 0x80000000u;
 constexpr ui4 TOP_VALUE_MINUS_1 = 0x7FFFFFFFu;
 constexpr ui4 CARRY_CHECK = 0x7F800000u;
 constexpr int SHIFT_BITS = 23;
-constexpr ui1 PAD_BYTE_VALUE = 0x7e;
+constexpr ui4 MAX_TAIL = 0x7FFFu;  // the 15 bits a decoder reads past the payload
 }  // namespace
 
 std::vector<ui1> encode_block(std::span<const si4> samples, si8 start_time, bool discontinuity,
@@ -298,6 +311,10 @@ std::vector<ui1> encode_block(std::span<const si4> samples, si8 start_time, bool
   }
   emitted.push_back(static_cast<ui1>(final_ui4 & 0xff));
   emitted.push_back(0);
+  // Two more zeros if the bytes after the payload could carry the code value out
+  // of the last symbol's interval. Not always: other blocks stay unchanged.
+  if ((final_ui4 << SHIFT_BITS) - low_bound + MAX_TAIL >= range)
+    emitted.insert(emitted.end(), 2, 0);
 
   // emitted[0] is the junk byte (meflib restores statistics[255]); real payload
   // is emitted[1:], placed at offset RED_BLOCK_HEADER_BYTES.
