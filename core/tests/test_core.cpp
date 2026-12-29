@@ -155,6 +155,48 @@ TEST_CASE("RED handles int32 extremes") {
   REQUIRE(dec.discontinuity);
 }
 
+// Blocks whose last symbol used to depend on the bytes after the payload.
+namespace {
+const std::vector<std::vector<si4>> UNSAFE_ENDINGS = {
+    // last sample decoded as -4563
+    {-137, -155, -2888, -2934, -5328, -5361, -4512, -4530, -4568},
+    // last sample decoded as 269549072
+    {-4698, -2419, -2420, -2444, -2468, -415, -435, -459, -1520},
+    // "RED keysample truncated"
+    {-1711, -1666, -1636, -1571, -1599, -1584, -1570, -1603, -1593, -1559, -1611, -1010,
+     -1053, -987,  -948,  -891,  -889,  811,   781,   739,   787,   794,   751,   -204,
+     -210,  -230,  -217,  -190,  -243,  -281,  -345,  -416,  -477,  -460,  -443,  -477,
+     -394,  -357,  -374,  -339,  -369,  -286,  -317,  -290,  -346,  -362,  -279}};
+
+std::vector<ui1> encode_without_padding(const std::vector<si4>& data) {
+  si4 mn = 0, mx = 0;
+  auto block = red::encode_block(data, 0, false, mn, mx);
+  while (block.back() == 0x7e) block.pop_back();
+  return block;
+}
+
+std::vector<si4> decode_with_tail(std::vector<ui1> block, std::size_t n, ui1 value) {
+  block.insert(block.end(), n, value);
+  byteio::write<ui4>(block, 36, static_cast<ui4>(block.size()));  // block_bytes
+  return red::decode_block(block, {}, /*validate_crc=*/false).samples;
+}
+}  // namespace
+
+TEST_CASE("RED encode: bytes after the payload cannot change the last symbol") {
+  // 0xff is the worst case, and unlike padding the decoder does not remove it.
+  for (const auto& data : UNSAFE_ENDINGS)
+    REQUIRE(decode_with_tail(encode_without_padding(data), 3, 0xff) == data);
+}
+
+TEST_CASE("RED decode: padding after meflib's single 0x00 is not read as data") {
+  for (const auto& data : UNSAFE_ENDINGS) {
+    auto block = encode_without_padding(data);
+    while (block.back() == 0) block.pop_back();
+    block.push_back(0);
+    REQUIRE(decode_with_tail(block, 7, 0x7e) == data);
+  }
+}
+
 // #80: meflib encrypts ONE AES block — bytes 0..15 of the 256-byte RED
 // statistics table (AES_cipher works on a single 4x4 state, meflib.c:292;
 // called from RED_encode meflib.c:7027 and RED_decode meflib.c:6676). mef3io
