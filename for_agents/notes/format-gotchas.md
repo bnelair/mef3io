@@ -46,13 +46,12 @@
 - **RED block ending**: a decoder reads up to 15 bits past the payload's closing
   0x00. Taken from the 0x7e padding, they change the last symbol of a rare block
   (wrong last samples or "RED keysample truncated", block CRC still VALID, so
-  the validator cannot see it). meflib/pymef have this bug; mef3io had it up to
-  2.4.2. Two independent fixes, KEEP BOTH: `encode_block` adds two 0x00 only
-  where it matters (new files read right everywhere, all other blocks stay
-  byte-identical to meflib's); `decode_block` drops the padding (existing files
-  read right). Test the encoder with 0xff after the payload: with 0x7e the
-  decoder hides a broken encoder. Pinned in core/tests/test_core.cpp and
-  tests/test_p56_red_block_ending.py.
+  the validator cannot see it). Present up to 2.4.2. Two independent fixes,
+  KEEP BOTH: `encode_block` adds two 0x00 only where it matters (new files read
+  right in every reader, all other blocks stay byte-identical); `decode_block`
+  drops the padding (existing files read right). Test the encoder with 0xff
+  after the payload: with 0x7e the decoder hides a broken encoder. Pinned in
+  core/tests/test_core.cpp and tests/test_p56_red_block_ending.py.
 - **Records**: header 24 B (crc@0,type[4]@4,vmaj@9,vmin@10,enc@11,bytes@12,
   time@16). Body padded to 16-byte multiple with 0x7e. L2-encrypted when the
   session is encrypted. `.ridx` entry 24 B (type@0,vmaj@5,vmin@6,enc@7,

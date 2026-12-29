@@ -188,7 +188,7 @@ TEST_CASE("RED encode: bytes after the payload cannot change the last symbol") {
     REQUIRE(decode_with_tail(encode_without_padding(data), 3, 0xff) == data);
 }
 
-TEST_CASE("RED decode: padding after meflib's single 0x00 is not read as data") {
+TEST_CASE("RED decode: padding after a single closing 0x00 is not read as data") {
   for (const auto& data : UNSAFE_ENDINGS) {
     auto block = encode_without_padding(data);
     while (block.back() == 0) block.pop_back();

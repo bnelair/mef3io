@@ -312,7 +312,7 @@ std::vector<ui1> encode_block(std::span<const si4> samples, si8 start_time, bool
   emitted.push_back(static_cast<ui1>(final_ui4 & 0xff));
   emitted.push_back(0);
   // Two more zeros if the bytes after the payload could carry the code value out
-  // of the last symbol's interval. Not always: other blocks stay as meflib's.
+  // of the last symbol's interval. Not always: other blocks stay unchanged.
   if ((final_ui4 << SHIFT_BITS) - low_bound + MAX_TAIL >= range)
     emitted.insert(emitted.end(), 2, 0);
 
