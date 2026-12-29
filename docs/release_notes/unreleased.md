@@ -4,19 +4,20 @@
 
 ## Fixes
 
-- **Windows: a write no longer fails when another program holds a file for a
-  moment.** Every append replaces the channel's `.tmet` by renaming a new one
-  over it, and Windows refuses that rename while another program has either
-  file open. Virus scanners, the search indexer and cloud-sync or backup
-  clients do that briefly after a file is written, so an append failed now and
-  then with `IoError: cannot replace ...: Access is denied.` The rename is now
-  tried again, with growing waits, for up to 10 seconds; recovery and
-  annotation edits, which publish files the same way, get the same retry. Any
-  other error still fails at once. Only Windows changes.
+- **The last samples of a rare block no longer read back wrong.** In about one
+  block in several million, the padding after a compressed block was decoded as
+  data. The last sample or samples came back wrong, by one count up to hundreds
+  of millions, or the read failed with `FormatError: RED keysample truncated`.
+  The block CRC was valid, so the validator reported nothing. All earlier
+  versions are affected, and so are meflib and pymef.
+    - **Reading:** existing files now read correctly, also those written by
+      pymef or `mef_tools`.
+    - **Writing:** the affected blocks get two more bytes, so older mef3io
+      versions and pymef read them correctly too. All other blocks are
+      unchanged.
 
 ## Upgrading
 
-Nothing to do. A file held for longer than 10 seconds still makes the write
-fail, now 10 seconds later (per file) and with `(still refused after N ms)` at
-the end of the message, which still starts with `cannot replace`. A read-only
-file still fails at once.
+Recordings do not need to be rewritten. Data that an earlier version decoded and
+saved again (a trimmed, downsampled or converted copy) may hold a wrong value
+that cannot be detected; make such copies again from the original.
